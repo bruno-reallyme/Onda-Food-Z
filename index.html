@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ONDA FOOD Z: VERSÃO ESTÁVEL</title>
+<style>
+  :root {
+    --bg: #050505;
+    --panel: #111;
+    --border: #333;
+    --accent: #c0392b;
+    --highlight: #d35400;
+    --tech: #2980b9;
+    --purple: #8e44ad;
+    --success: #27ae60;
+    --text: #dcdcdc;
+    --font: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--font); background: var(--bg); color: var(--text); overflow: hidden; height: 100vh; user-select: none; }
+  
+  /* LAYOUT */
+  .app-wrap { max-width: 1200px; margin: 0 auto; height: 98vh; display: flex; flex-direction: column; padding: 10px; }
+  
+  header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 10px; }
+  
+  .game-grid { display: grid; grid-template-columns: 1fr 340px; gap: 15px; flex: 1; min-height: 0; }
+  
+  /* VISUAL */
+  .visual-container { display: flex; flex-direction: column; gap: 10px; position: relative; }
+  
+  .scene-frame { 
+    background: #1a1a1a; /* Cor de fundo caso a imagem falhe */
+    border: 1px solid var(--border); height: 320px; position: relative; overflow: hidden; 
+    display: flex; align-items: center; justify-content: center;
+  }
+  .scene-frame img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.5s; filter: brightness(0.7) contrast(1.2); }
+  .scene-frame img.loaded { opacity: 1; }
+  .scanlines { position: absolute; top:0; left:0; width:100%; height:100%; background: linear-gradient(rgba(0,0,0,0) 50%, rgba(0,0,0,0.25) 50%); background-size: 100% 4px; pointer-events: none; z-index: 2; }
+  .location-badge { position: absolute; top: 15px; left: 15px; background: rgba(0,0,0,0.85); padding: 5px 15px; border-left: 4px solid var(--accent); font-weight: bold; z-index: 10; text-transform: uppercase; font-size: 0.9rem; letter-spacing: 1px; }
+
+  /* LOG */
+  #log { 
+    background: #0a0a0a; border: 1px solid var(--border); flex: 1; overflow-y: auto; padding: 15px; font-family: 'Consolas', monospace; font-size: 0.95rem; border-radius: 4px;
+    scroll-behavior: smooth;
+  }
+  .log-entry { margin-bottom: 8px; line-height: 1.5; border-bottom: 1px solid #111; padding-bottom: 5px; }
+  .l-sys { color: #7f8c8d; font-style: italic; }
+  .l-danger { color: #e74c3c; font-weight: bold; }
+  .l-success { color: #2ecc71; }
+  .l-item { color: #f1c40f; }
+  .l-rare { color: var(--purple); font-weight: bold; }
+  .l-story { color: #ecf0f1; margin: 10px 0; border-left: 3px solid var(--tech); padding-left: 10px; background: #0e161b; }
+
+  /* PAINEL DIREITO */
+  .control-panel { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding-right: 5px; }
+  .card { background: var(--panel); border: 1px solid var(--border); padding: 15px; border-radius: 4px; }
+  .card h3 { margin: 0 0 10px 0; font-size: 0.8rem; text-transform: uppercase; color: #666; border-bottom: 1px solid #222; padding-bottom: 5px; }
+  
+  .hp-bar { height: 8px; background: #333; border-radius: 4px; overflow: hidden; margin-top:5px;}
+  .hp-fill { height: 100%; background: var(--accent); width: 100%; transition: width 0.3s; }
+
+  /* BOTÕES */
+  button {
+    background: #1a1a1a; color: #ccc; border: 1px solid var(--border); padding: 12px; width: 100%; text-align: left; cursor: pointer; margin-bottom: 8px; transition: 0.2s; font-weight: 600; font-size: 0.9rem; display: flex; justify-content: space-between; align-items: center;
+  }
+  button:hover { background: #252525; border-color: #555; color: white; transform: translateX(3px); }
+  button.btn-travel { border-left: 3px solid #7f8c8d; }
+  button.btn-loot { border-left: 3px solid #f1c40f; }
+  button.btn-combat { border-left: 3px solid var(--accent); background: #2c0b0b; }
+  button.btn-boss { border-left: 3px solid var(--purple); background: #2b0b2b; }
+
+  /* MOCHILA */
+  #backpackModal {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); z-index: 200;
+    display: none; align-items: center; justify-content: center; flex-direction: column;
+  }
+  .backpack-container { width: 90%; max-width: 600px; background: #111; border: 1px solid #444; padding: 20px; max-height: 80vh; overflow-y: auto; border-radius: 5px; }
+  .bp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-top: 20px; }
+  .bp-item { background: #1f1f1f; border: 1px solid #333; padding: 15px; text-align: center; cursor: pointer; display:flex; flex-direction:column; gap:5px; }
+  .bp-item:hover { background: #222; border-color: var(--tech); }
+
+  #toastContainer { position: fixed; top: 20px; right: 20px; z-index: 300; display: flex; flex-direction: column; gap: 10px; }
+  .toast { background: #222; color: #fff; padding: 15px 20px; border-left: 4px solid var(--success); box-shadow: 0 5px 15px rgba(0,0,0,0.5); }
+
+  #startScreen { position: fixed; top:0; left:0; width:100%; height:100%; background: #020202; z-index: 999; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  input, select { padding: 10px; width: 100%; background: #111; border: 1px solid #333; color: white; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+
+<div id="startScreen">
+  <h1 style="font-size: 3rem; margin-bottom: 10px; color:var(--accent);">ONDA FOOD Z</h1>
+  <p style="color: #666; margin-bottom: 40px;">PROTOCOLO DE EXPANSÃO v3.0</p>
+  <div style="width: 300px;">
+    <input type="text" id="inputName" placeholder="Nome do Agente" value="Sobrevivente">
+    <select id="inputClass">
+      <option value="Militar">Militar (Arma + Munição)</option>
+      <option value="Paramédico">Paramédico (Kits Médicos)</option>
+      <option value="Batedor">Batedor (Furtividade)</option>
+    </select>
+    <button onclick="startGame()" style="text-align:center; justify-content:center; background:var(--accent);">INICIAR MISSÃO</button>
+  </div>
+</div>
+
+<div id="backpackModal">
+    <div class="backpack-container">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h2 style="margin:0; color: var(--tech);">MOCHILA</h2>
+            <button onclick="toggleBackpack(false)" style="width:auto; padding:5px 15px;">FECHAR</button>
+        </div>
+        <div id="backpackGrid" class="bp-grid"></div>
+    </div>
+</div>
+
+<div id="toastContainer"></div>
+
+<div class="app-wrap" id="gameUI" style="display:none;">
+  <header>
+    <div><strong>ONDA FOOD Z</strong></div>
+    <div style="font-size:0.8rem; color:#888;">
+        FASE: <span id="gpsStatus" style="color: var(--accent); font-weight:bold;">1 - CIDADE</span>
+    </div>
+  </header>
+
+  <div class="game-grid">
+    <div class="visual-container">
+      <div class="scene-frame">
+        <div class="scanlines"></div>
+        <div class="location-badge" id="locName">...</div>
+        <img id="sceneImg" src="" alt="Cenário" onerror="this.style.display='none';">
+      </div>
+      <div id="log"></div>
+    </div>
+
+    <aside class="control-panel">
+        <div class="card">
+            <h3>Estado Físico</h3>
+            <div style="display:flex; justify-content:space-between;">
+                <span>Saúde</span> <span id="hpVal">100%</span>
+            </div>
+            <div class="hp-bar"><div class="hp-fill" id="hpBar"></div></div>
+            <div style="margin-top:5px; font-size:0.8rem; color:#888;">
+                Munição: <strong id="ammoVal" style="color:#fff">0</strong>
+            </div>
+        </div>
+
+        <div class="card" style="background: #0f1519; border-color: #1a2630;">
+            <h3 style="color: var(--tech);">Missão</h3>
+            <p id="missionText" style="font-size: 0.9rem; margin: 0; line-height: 1.4;">...</p>
+        </div>
+
+        <div class="card">
+            <button onclick="toggleBackpack(true)">🎒 ABRIR MOCHILA</button>
+        </div>
+
+        <div class="card" id="actionPanel" style="flex:1;">
+            </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+/* --- DADOS DO JOGO --- */
+const DB = {
+    items: {
+        'Mãos': { type: 'weapon', dmg: [2, 5], icon: '👊', desc: 'Ataque básico.' },
+        'Faca': { type: 'weapon', dmg: [8, 12], icon: '🔪', desc: 'Silenciosa.' },
+        'Pistola': { type: 'weapon', dmg: [25, 40], icon: '🔫', desc: 'Requer Munição.', ammo: true },
+        'Munição': { type: 'ammo', icon: '🟨', desc: 'Balas.' },
+        'Água': { type: 'heal', val: 15, icon: '💧', desc: '+15 HP.' },
+        'Curativo': { type: 'heal', val: 30, icon: '🩹', desc: '+30 HP.' },
+        'Rádio': { type: 'key', icon: '📻', desc: 'Item de Missão (Fase 1).' },
+        'NAV-Z': { type: 'key', icon: '📟', desc: 'Item de Missão (Fase 2).' },
+        'Cartão Vermelho': { type: 'key', icon: '💳', desc: 'Chave do Bunker (Fase 3).' }
+    },
+
+    // Lista para verificar progresso da fase 1
+    scoutList1: ['Farmacia', 'Supermercado', 'LojaPecas', 'Delegacia', 'Metro'],
+
+    locations: {
+        'Casa': { name: 'Abrigo Seguro', desc: 'Seu ponto de partida. Seguro.', connects: ['Rua'], loot: ['Água'] },
+        'Rua': { name: 'Rua Principal', desc: 'O centro da cidade em ruínas.', connects: ['Casa', 'Farmacia', 'Supermercado', 'LojaPecas', 'Delegacia', 'Metro', 'Torre'], danger: 10 },
+        'Farmacia': { name: 'Farmácia', desc: 'Revirada, mas pode ter remédios.', connects: ['Rua'], loot: ['Curativo', 'Água'], danger: 20 },
+        'Supermercado': { name: 'Mercado Abandonado', desc: 'Escuro e perigoso.', connects: ['Rua'], loot: ['Água'], danger: 30 },
+        'LojaPecas': { name: 'Loja de Peças', desc: 'Ferramentas velhas.', connects: ['Rua'], loot: ['Munição', 'Faca'], danger: 20 },
+        'Delegacia': { name: 'Delegacia', desc: 'Marcas de batalha.', connects: ['Rua'], loot: ['Pistola', 'Munição'], danger: 40 },
+        'Metro': { name: 'Estação de Metrô', desc: 'Subterrâneo assustador.', connects: ['Rua'], loot: ['Munição', 'Curativo'], danger: 50 },
+        'Torre': { 
+            name: 'Torre de Rádio', desc: 'O ponto mais alto da cidade.', connects: ['Rua'], locked: true,
+            boss: { name: 'Gárgula', hp: 120, dmg: 15, drop: 'Rádio' }
+        },
+        
+        // FASE 2
+        'ZonaIndustrial': { name: 'Zona Industrial', desc: 'Fábricas e fumaça.', connects: ['Fabrica', 'Floresta', 'Acampamento'], danger: 15 },
+        'Fabrica': { name: 'Fábrica Têxtil', desc: 'Máquinas paradas.', connects: ['ZonaIndustrial'], loot: ['Curativo'], danger: 40 },
+        'Floresta': { name: 'Mata Fechada', desc: 'Sons estranhos.', connects: ['ZonaIndustrial'], loot: ['Água'], danger: 35 },
+        'Acampamento': { 
+            name: 'Base Militar', desc: 'Onde o exército caiu.', connects: ['ZonaIndustrial'], 
+            boss: { name: 'General Zumbi', hp: 200, dmg: 20, drop: 'NAV-Z' }
+        },
+
+        // FASE 3
+        'EntradaVale': { name: 'Entrada do Vale', desc: 'Caminho final.', connects: ['Posto', 'Bunker'], danger: 10 },
+        'Posto': { name: 'Posto de Gasolina', desc: 'Abandonado.', connects: ['EntradaVale'], loot: ['Cartão Vermelho'], danger: 50 },
+        'Bunker': { name: 'BUNKER 42', desc: 'A salvação.', connects: ['EntradaVale'], special: 'finish' }
+    },
+    
+    enemies: [
+        { name: 'Infectado', hp: 30, dmg: 5 },
+        { name: 'Cão Selvagem', hp: 20, dmg: 8 },
+        { name: 'Saqueador', hp: 40, dmg: 10 }
+    ]
+};
+
+let State = {
+    player: { name: '', hp: 100, maxHp: 100, inv: [] },
+    loc: 'Casa',
+    visited: [],
+    phase: 1,
+    combat: null
+};
+
+/* --- SISTEMA DE ÁUDIO SIMPLIFICADO --- */
+const AudioSys = {
+    play: (type) => {
+        try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.connect(g);
+            g.connect(ctx.destination);
+            
+            if(type === 'click') { osc.type = 'sine'; osc.frequency.value = 600; g.gain.value = 0.1; }
+            if(type === 'combat') { osc.type = 'sawtooth'; osc.frequency.value = 100; g.gain.value = 0.1; }
+            if(type === 'win') { osc.type = 'triangle'; osc.frequency.value = 800; g.gain.value = 0.1; }
+            
+            osc.start();
+            osc.stop(ctx.currentTime + 0.1);
+        } catch(e) { /* Ignora erros de áudio para não travar o jogo */ }
+    }
+};
+
+/* --- FUNÇÕES PRINCIPAIS --- */
+
+window.startGame = function() {
+    State.player.name = document.getElementById('inputName').value;
+    const cls = document.getElementById('inputClass').value;
+    
+    // Equipamento inicial
+    if(cls === 'Militar') State.player.inv.push('Pistola', 'Munição', 'Munição');
+    if(cls === 'Paramédico') State.player.inv.push('Curativo', 'Curativo', 'Faca');
+    if(cls === 'Batedor') State.player.inv.push('Faca', 'Água', 'Água');
+
+    document.getElementById('startScreen').style.display = 'none';
+    document.getElementById('gameUI').style.display = 'flex';
+    
+    enterLocation('Casa');
+    AudioSys.play('click');
+};
+
+function enterLocation(id) {
+    // Verificar bloqueio da Torre (Fase 1)
+    if(id === 'Torre' && State.phase === 1) {
+        const missing = DB.scoutList1.filter(x => !State.visited.includes(x));
+        if(missing.length > 0) {
+            log(`❌ Bloqueado! Explore: ${missing.join(', ')}`, 'l-danger');
+            return;
+        }
+    }
+
+    State.loc = id;
+    if(!State.visited.includes(id)) State.visited.push(id);
+    const loc = DB.locations[id];
+
+    // Atualiza Visual
+    document.getElementById('locName').innerText = loc.name;
+    const img = document.getElementById('sceneImg');
+    img.style.display = 'block';
+    img.style.opacity = '0';
+    // URL da imagem
+    img.src = `https://image.pollinations.ai/prompt/dark horror cinematic ${loc.name} ${loc.desc}?width=800&height=400&nologo=true&seed=${Math.floor(Math.random()*999)}`;
+    img.onload = () => { img.style.opacity = '1'; };
+
+    log(`📍 <b>${loc.name}</b>`, 'l-sys');
+    log(loc.desc, 'l-story');
+
+    // Chance de Combate
+    if(loc.boss && !loc.bossDefeated) {
+        startCombat(loc.boss, true);
+    } else if (loc.danger && Math.random() * 100 < loc.danger && !State.combat) {
+        startCombat(null, false);
+    }
+
+    renderUI();
+}
+
+function startCombat(boss, isBoss) {
+    let enemy = isBoss ? { ...boss, currentHp: boss.hp, isBoss: true } 
+                       : { ...DB.enemies[Math.floor(Math.random()*DB.enemies.length)], currentHp: 30, isBoss: false };
+    
+    State.combat = enemy;
+    AudioSys.play('combat');
+    log(`⚠️ INIMIGO: ${enemy.name} apareceu!`, 'l-danger');
+    renderUI();
+}
+
+window.combatAction = function(act, weapon) {
+    if(!State.combat) return;
+    
+    if(act === 'flee') {
+        if(State.combat.isBoss) { log("Não pode fugir de Chefe!", 'l-danger'); return; }
+        if(Math.random() > 0.5) {
+            log("Fugiu com sucesso!", 'l-success');
+            State.combat = null;
+            // Retorna para hub seguro dependendo da fase
+            enterLocation(State.phase === 1 ? 'Casa' : 'ZonaIndustrial'); 
+        } else {
+            log("Falha na fuga!", 'l-danger');
+            enemyTurn();
+        }
+        return;
+    }
+
+    if(act === 'attack') {
+        const w = DB.items[weapon];
+        if(w.ammo) {
+            const idx = State.player.inv.indexOf('Munição');
+            if(idx === -1) { log("Sem munição!", 'l-danger'); return; }
+            State.player.inv.splice(idx, 1);
+        }
+        
+        const dmg = Math.floor(Math.random() * (w.dmg[1] - w.dmg[0])) + w.dmg[0];
+        State.combat.currentHp -= dmg;
+        log(`💥 Você causou ${dmg} de dano com ${weapon}.`, 'l-sys');
+
+        if(State.combat.currentHp <= 0) {
+            winCombat();
+        } else {
+            enemyTurn();
+        }
+    }
+    renderUI();
+};
+
+function enemyTurn() {
+    if(!State.combat) return;
+    const dmg = (State.combat.dmg || 5) + Math.floor(Math.random()*5);
+    State.player.hp -= dmg;
+    log(`🩸 Inimigo atacou: -${dmg} HP`, 'l-danger');
+    if(State.player.hp <= 0) {
+        document.body.innerHTML = '<h1 style="color:red;text-align:center;margin-top:20%">VOCÊ MORREU<br><button onclick="location.reload()">Reiniciar</button></h1>';
+    }
+    renderUI();
+}
+
+function winCombat() {
+    log(`💀 ${State.combat.name} derrotado!`, 'l-success');
+    if(State.combat.isBoss && State.combat.drop) {
+        State.player.inv.push(State.combat.drop);
+        log(`🏆 DROP: ${State.combat.drop}`, 'l-rare');
+        DB.locations[State.loc].bossDefeated = true;
+    } else {
+        if(Math.random()>0.6) { State.player.inv.push('Munição'); log("Achou munição.", 'l-item'); }
+    }
+    State.combat = null;
+    AudioSys.play('win');
+    renderUI();
+}
+
+/* --- RENDERIZAÇÃO DA INTERFACE --- */
+function renderUI() {
+    // 1. Atualizar Barras
+    document.getElementById('hpVal').innerText = State.player.hp + '%';
+    document.getElementById('hpBar').style.width = Math.max(0, State.player.hp) + '%';
+    document.getElementById('ammoVal').innerText = State.player.inv.filter(x=>x==='Munição').length;
+    updateMissionText();
+
+    const panel = document.getElementById('actionPanel');
+    panel.innerHTML = '';
+
+    // 2. MODO COMBATE (Se existir combate, mostra APENAS combate)
+    if(State.combat) {
+        panel.innerHTML = `<h3 style="color:#e74c3c">EM COMBATE: ${State.combat.name} (${State.combat.currentHp} HP)</h3>`;
+        
+        // Botões de Arma
+        const weapons = [...new Set(State.player.inv.filter(i => DB.items[i]?.type === 'weapon'))];
+        if(!weapons.includes('Mãos')) weapons.unshift('Mãos'); // Sempre tem mãos
+
+        weapons.forEach(w => {
+            const btn = document.createElement('button');
+            btn.className = 'btn-combat';
+            btn.innerText = `ATACAR: ${w}`;
+            btn.onclick = () => combatAction('attack', w);
+            panel.appendChild(btn);
+        });
+
+        const runBtn = document.createElement('button');
+        runBtn.innerText = "FUGIR";
+        runBtn.onclick = () => combatAction('flee');
+        panel.appendChild(runBtn);
+        return; // Pára aqui, não desenha botões de viagem
+    }
+
+    // 3. MODO EXPLORAÇÃO
+
+    // Botões de Viagem (Prioridade)
+    const loc = DB.locations[State.loc];
+    panel.innerHTML += `<h3>🧭 VIAJAR</h3>`;
+    
+    if(loc.connects && loc.connects.length > 0) {
+        loc.connects.forEach(dest => {
+            const dData = DB.locations[dest];
+            if(dData) {
+                const btn = document.createElement('button');
+                btn.className = 'btn-travel';
+                btn.innerText = dData.name;
+                btn.onclick = () => enterLocation(dest);
+                panel.appendChild(btn);
+            }
+        });
+    }
+
+    // Botões de Loot (Se houver)
+    if(loc.loot && Array.isArray(loc.loot) && loc.loot.length > 0) {
+        panel.innerHTML += `<h3>📦 ITENS</h3>`;
+        [...loc.loot].forEach((item, idx) => {
+            const btn = document.createElement('button');
+            btn.className = 'btn-loot';
+            btn.innerText = `PEGAR ${item}`;
+            btn.onclick = () => {
+                State.player.inv.push(item);
+                loc.loot.splice(idx, 1); // Remove item específico
+                log(`Pegou: ${item}`, 'l-item');
+                renderUI(); // Atualiza
+            };
+            panel.appendChild(btn);
+        });
+    }
+
+    // Botão Final
+    if(loc.special === 'finish') {
+        const btn = document.createElement('button');
+        btn.className = 'btn-boss';
+        btn.innerText = "ABRIR BUNKER";
+        btn.onclick = () => {
+            if(State.player.inv.includes('Cartão Vermelho')) {
+                alert("VOCÊ ENTROU NO BUNKER E SOBREVIVEU! FIM DE JOGO.");
+                location.reload();
+            } else {
+                log("Precisa do Cartão Vermelho!", 'l-danger');
+            }
+        };
+        panel.appendChild(btn);
+    }
+}
+
+function updateMissionText() {
+    const m = document.getElementById('missionText');
+    const s = document.getElementById('gpsStatus');
+    
+    if(State.phase === 1) {
+        s.innerText = "1 - CIDADE";
+        if(!State.player.inv.includes('Rádio')) m.innerText = "Explore a cidade e suba na Torre para pegar o Rádio.";
+        else m.innerText = "Use o Rádio na Mochila para chamar resgate.";
+    } else if(State.phase === 2) {
+        s.innerText = "2 - INDÚSTRIA";
+        if(!State.player.inv.includes('NAV-Z')) m.innerText = "Vá ao Acampamento e pegue o NAV-Z com o General.";
+        else m.innerText = "Use o NAV-Z na Mochila para achar o Bunker.";
+    } else {
+        s.innerText = "3 - VALE FINAL";
+        m.innerText = "Pegue o Cartão Vermelho no Posto e entre no Bunker.";
+    }
+}
+
+/* --- MOCHILA --- */
+window.toggleBackpack = function(show) {
+    const m = document.getElementById('backpackModal');
+    if(!show) { m.style.display = 'none'; return; }
+    
+    m.style.display = 'flex';
+    const grid = document.getElementById('backpackGrid');
+    grid.innerHTML = '';
+    
+    // Agrupa itens
+    let counts = {};
+    State.player.inv.forEach(x => counts[x] = (counts[x] || 0) + 1);
+    
+    if(Object.keys(counts).length === 0) grid.innerHTML = '<p>Vazia</p>';
+
+    for(let k in counts) {
+        const iData = DB.items[k];
+        if(!iData) continue;
+        const div = document.createElement('div');
+        div.className = 'bp-item';
+        div.innerHTML = `<span style="font-size:1.5rem">${iData.icon}</span><b>${k}</b><small>${iData.desc}</small><span style="color:var(--accent)">x${counts[k]}</span>`;
+        div.onclick = () => useItem(k);
+        grid.appendChild(div);
+    }
+};
+
+function useItem(name) {
+    const item = DB.items[name];
+    
+    // Usar Cura
+    if(item.type === 'heal') {
+        if(State.player.hp >= 100) { log("Vida cheia.", 'l-sys'); return; }
+        State.player.hp = Math.min(100, State.player.hp + item.val);
+        State.player.inv.splice(State.player.inv.indexOf(name), 1);
+        log(`Usou ${name}. Curou HP.`, 'l-success');
+        toggleBackpack(true); // Reabre para atualizar
+        renderUI();
+        return;
+    }
+
+    // Usar Itens de Missão
+    if(name === 'Rádio') {
+        if(State.phase !== 1) return;
+        State.phase = 2;
+        log("📡 SINAL CAPTADO: Coordenadas da Zona Industrial recebidas.", 'l-rare');
+        toggleBackpack(false);
+        enterLocation('ZonaIndustrial');
+        return;
+    }
+    if(name === 'NAV-Z') {
+        if(State.phase !== 2) return;
+        State.phase = 3;
+        log("📟 ROTA TRAÇADA: Bunker localizado no Vale.", 'l-rare');
+        toggleBackpack(false);
+        enterLocation('EntradaVale');
+        return;
+    }
+    
+    log("Não pode usar isso agora.", 'l-sys');
+}
+
+function log(msg, cls) {
+    const l = document.getElementById('log');
+    l.innerHTML += `<div class="log-entry ${cls}">${msg}</div>`;
+    l.scrollTop = l.scrollHeight;
+}
+
+</script>
+</body>
+</html>
